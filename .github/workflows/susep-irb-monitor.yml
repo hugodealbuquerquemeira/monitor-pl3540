@@ -3,9 +3,9 @@ name: Monitor SUSEP IRB + BBSE (lucro mensal)
 on:
   # Horarios em UTC. Brasilia = UTC-3.
   # Janela: 23/11/2026 a 31/01/2027 (INICIO/FIM, filtrados no script),
-  # TODOS os dias, 09h02 / 12h02 / 15h02 / 20h02 BRT. Heartbeat em toda rodada.
+  # dias uteis (seg-sex), 09h02 / 12h02 / 15h02 / 20h02 BRT. Heartbeat em toda rodada.
   schedule:
-    - cron: '2 12,15,18,23 * * *'
+    - cron: '2 12,15,18,23 * * 1-5'
     # Keep-alive semanal (segunda 10h17 BRT): o GitHub desliga agendamentos de
     # repo publico apos 60 dias sem commit. Commit silencioso ate FIM, sem WhatsApp.
     - cron: '17 13 * * 1'
@@ -36,7 +36,7 @@ env:
   INICIO: '2026-11-23'
   FIM: '2027-01-31'
   MES_ALVO: '202610'
-  DIAS_UTEIS: '0'
+  DIAS_UTEIS: '1'
   HEARTBEAT: '1'
   HEARTBEAT_HORAS: ''
   HTTP_TIMEOUT: '30'
