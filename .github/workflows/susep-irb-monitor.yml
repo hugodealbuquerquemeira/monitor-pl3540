@@ -3,9 +3,13 @@ name: Monitor SUSEP IRB + BBSE (lucro mensal)
 on:
   # Horarios em UTC. Brasilia = UTC-3.
   # Janela: 23/11/2026 a 31/12/2026 (INICIO/FIM, filtrados no script),
-  # dias uteis (seg-sex), 09h02 / 11h02 / 13h02 / 17h02 BRT. Heartbeat em toda rodada.
+  # dias uteis (seg-sex), rodadas das 9h / 11h / 13h / 17h BRT. Heartbeat em toda rodada.
+  # O agendador do GitHub atrasa (ate horas) e descarta disparos. Por isso ha
+  # 8 disparos por janela (a cada 15 min, 1h45 de janela) e o passo 'gate'
+  # deixa passar so o 1o de cada janela e descarta os que caem fora de hora.
+  # Janelas BRT: 9h-10h59, 11h-12h59, 13h-14h59, 17h-18h59.
   schedule:
-    - cron: '2 12,14,16,20 * * 1-5'
+    - cron: '7,22,37,52 12,13,14,15,16,17,20,21 * * 1-5'
     # Keep-alive semanal (segunda 10h17 BRT): o GitHub desliga agendamentos de
     # repo publico apos 60 dias sem commit. Commit silencioso ate FIM, sem WhatsApp.
     - cron: '17 13 * * 1'
@@ -80,9 +84,30 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Janela da rodada (1 por janela, descarta atrasados)
+        id: gate
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != "schedule" ]; then echo go=1 >> "$GITHUB_OUTPUT"; exit 0; fi
+          h=$(TZ=America/Sao_Paulo date +%-H)
+          case "$h" in
+            9|10) slot=09 ;;
+            11|12) slot=11 ;;
+            13|14) slot=13 ;;
+            17|18) slot=17 ;;
+            *) echo "Fora das janelas (${h}h BRT): disparo atrasado do GitHub, ignorado."; echo go=0 >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          chave="$(TZ=America/Sao_Paulo date +%F)_${slot}h"
+          mkdir -p state && touch state/rodadas_feitas.txt
+          if grep -qx "$chave" state/rodadas_feitas.txt; then echo "Rodada $chave ja feita."; echo go=0 >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "$chave" >> state/rodadas_feitas.txt
+          tail -n 200 state/rodadas_feitas.txt > state/rodadas.tmp && mv state/rodadas.tmp state/rodadas_feitas.txt
+          echo "Rodada $chave liberada."
+          echo go=1 >> "$GITHUB_OUTPUT"
+
       - name: Monitor IRB
         id: irb
-        if: github.event_name != 'workflow_dispatch' || inputs.qual != 'bbse'
+        if: steps.gate.outputs.go == '1' && (github.event_name != 'workflow_dispatch' || inputs.qual != 'bbse')
         continue-on-error: true
         env:
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
@@ -98,7 +123,7 @@ jobs:
 
       - name: Monitor BBSE (Brasilseg, Brasilprev, Brasilcap)
         id: bbse
-        if: always() && (github.event_name != 'workflow_dispatch' || inputs.qual != 'irb')
+        if: always() && steps.gate.outputs.go == '1' && (github.event_name != 'workflow_dispatch' || inputs.qual != 'irb')
         continue-on-error: true
         env:
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
